@@ -12,6 +12,7 @@
     <PublishAot>true</PublishAot>
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- No culture-aware string formatting/comparison in this app, so skip bundling ICU to shrink the exe. -->
     <InvariantGlobalization>true</InvariantGlobalization>
 
     <ApplicationManifest>app.manifest</ApplicationManifest>
