@@ -43,6 +43,12 @@ finally
     Marshal.FreeHGlobal(classNamePtr);
 }
 
+// Start the keyhook message loop
+Console.WriteLine("Starting keyboard hook thread...");
+var keyhookThread = new Thread(RegisterAndListenToKeyboardHook);
+keyhookThread.IsBackground = true;
+keyhookThread.Start();
+
 RunMessageLoop();
 
 [DoesNotReturn]
@@ -118,4 +124,56 @@ static LRESULT WndProc(HWND hwnd, uint uMsg, WPARAM wParam, LPARAM lParam)
     }
 
     return PInvoke.DefWindowProc(hwnd, uMsg, wParam, lParam);
+}
+
+// Keyhook mechanics
+
+static unsafe void RegisterAndListenToKeyboardHook()
+{
+    Console.WriteLine("Registering keyboard hook...");
+    PInvoke.SetWindowsHookEx(WINDOWS_HOOK_ID.WH_KEYBOARD_LL, &KeyboardHookCallback, HINSTANCE.Null, 0);
+
+    // Now, start the message loop to receive messages for the hook.
+    RunMessageLoop();
+}
+
+// https://learn.microsoft.com/en-us/windows/win32/winmsg/lowlevelkeyboardproc
+[UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+static LRESULT KeyboardHookCallback(int nCode, WPARAM wParam, LPARAM lParam)
+{
+    
+    bool isKeyboardMessage = nCode == (uint)PInvoke.HC_ACTION;
+    if (isKeyboardMessage)
+    {
+        unsafe
+        {
+            KBDLLHOOKSTRUCT* keyboardStruct = (KBDLLHOOKSTRUCT*)lParam.Value;
+            
+            switch (wParam.Value)
+            {
+                case PInvoke.WM_KEYDOWN:
+                case PInvoke.WM_SYSKEYDOWN:
+                    Console.WriteLine($"Key down: {keyboardStruct->vkCode}");
+                    s_pressedKeys.Add(keyboardStruct->vkCode);
+                    break;
+                case PInvoke.WM_KEYUP:
+                case PInvoke.WM_SYSKEYUP:
+                    Console.WriteLine($"Key up: {keyboardStruct->vkCode}");
+                    s_pressedKeys.Remove(keyboardStruct->vkCode);
+                    break;
+                
+                default:
+                    throw new InvalidOperationException($"Unexpected keyboard message: {wParam.Value}");
+            }
+        }
+    }
+
+    // Return non-zero to handle the message.
+    return PInvoke.CallNextHookEx(HHOOK.Null, nCode, wParam, lParam);
+}
+
+// Add static fields.
+partial class Program
+{
+    private static readonly HashSet<uint> s_pressedKeys = new();
 }

@@ -2,7 +2,11 @@
 
   <PropertyGroup>
     <!-- WinExe = no console window, pure Win32 GUI subsystem -->
-    <OutputType>WinExe</OutputType>
+    <!-- <OutputType>WinExe</OutputType> -->
+
+    <!-- Show Console output -->
+    <OutputType>exe</OutputType>
+
     <TargetFramework>net10.0-windows</TargetFramework>
     <RootNamespace>HotkeyApp</RootNamespace>
     <Nullable>enable</Nullable>
