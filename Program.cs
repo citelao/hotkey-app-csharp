@@ -6,23 +6,9 @@ using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
 
-HINSTANCE hinst = PInvoke.GetModuleHandle((PCWSTR)null);
-if (hinst.IsNull)
-{
-    ThrowLastError(nameof(PInvoke.GetModuleHandle));
-}
-
-HICON hIcon = PInvoke.LoadIcon(HINSTANCE.Null, PInvoke.IDI_APPLICATION);
-if (hIcon.IsNull)
-{
-    ThrowLastError(nameof(PInvoke.LoadIcon));
-}
-
-HCURSOR hCursor = PInvoke.LoadCursor(HINSTANCE.Null, PInvoke.IDC_ARROW);
-if (hCursor.IsNull)
-{
-    ThrowLastError(nameof(PInvoke.LoadCursor));
-}
+HINSTANCE hinst = ErrorHelpers.ThrowLastErrorIfNull(PInvoke.GetModuleHandle((PCWSTR)null), nameof(PInvoke.GetModuleHandle));
+HICON hIcon = ErrorHelpers.ThrowLastErrorIfNull(PInvoke.LoadIcon(HINSTANCE.Null, PInvoke.IDI_APPLICATION), nameof(PInvoke.LoadIcon));
+HCURSOR hCursor = ErrorHelpers.ThrowLastErrorIfNull(PInvoke.LoadCursor(HINSTANCE.Null, PInvoke.IDC_ARROW), nameof(PInvoke.LoadCursor));
 
 nint classNamePtr = Marshal.StringToHGlobalUni("Scratch");
 try
@@ -32,11 +18,7 @@ try
     // Return value is the window's *previous* visibility state, not a success code.
     _ = PInvoke.ShowWindow(hwnd, SHOW_WINDOW_CMD.SW_SHOWNORMAL);
 
-    if (!PInvoke.UpdateWindow(hwnd))
-    {
-        // UpdateWindow isn't declared SetLastError, so there's no error code to report.
-        throw new InvalidOperationException("UpdateWindow failed.");
-    }
+    ErrorHelpers.ThrowIfFalse(PInvoke.UpdateWindow(hwnd), nameof(PInvoke.UpdateWindow));
 }
 finally
 {
@@ -49,11 +31,17 @@ var keyhookThread = new Thread(RegisterAndListenToKeyboardHook);
 keyhookThread.IsBackground = true;
 keyhookThread.Start();
 
-RunMessageLoop();
-
-[DoesNotReturn]
-static void ThrowLastError(string apiName) =>
-    throw new Win32Exception(Marshal.GetLastPInvokeError(), $"{apiName} failed.");
+try
+{
+    RunMessageLoop();
+}
+finally
+{
+    if (!s_keyboardHook.IsNull)
+    {
+        ErrorHelpers.ThrowLastErrorIfFalse(PInvoke.UnhookWindowsHookEx(s_keyboardHook), nameof(PInvoke.UnhookWindowsHookEx));
+    }
+}
 
 // The only parts of this program that actually touch raw pointers: building the window
 // class (a native function pointer to WndProc, a native string pointer) and the message loop.
@@ -73,10 +61,10 @@ static unsafe HWND CreateMainWindow(HINSTANCE hinst, HICON hIcon, HCURSOR hCurso
 
     if (PInvoke.RegisterClassEx(wc) == 0)
     {
-        ThrowLastError(nameof(PInvoke.RegisterClassEx));
+        ErrorHelpers.ThrowLastError(nameof(PInvoke.RegisterClassEx));
     }
 
-    HWND hwnd = PInvoke.CreateWindowEx(
+    HWND hwnd = ErrorHelpers.ThrowLastErrorIfNull(PInvoke.CreateWindowEx(
         0,
         className,
         className,
@@ -86,12 +74,7 @@ static unsafe HWND CreateMainWindow(HINSTANCE hinst, HICON hIcon, HCURSOR hCurso
         HWND.Null,
         HMENU.Null,
         hinst,
-        null);
-
-    if (hwnd.IsNull)
-    {
-        ThrowLastError(nameof(PInvoke.CreateWindowEx));
-    }
+        null), nameof(PInvoke.CreateWindowEx));
 
     return hwnd;
 }
@@ -104,7 +87,7 @@ static unsafe void RunMessageLoop()
     {
         if (getMessageResult == -1)
         {
-            ThrowLastError(nameof(PInvoke.GetMessage));
+            ErrorHelpers.ThrowLastError(nameof(PInvoke.GetMessage));
         }
 
         // Return values are informational (whether a translation happened / the WndProc's
@@ -131,7 +114,7 @@ static LRESULT WndProc(HWND hwnd, uint uMsg, WPARAM wParam, LPARAM lParam)
 static unsafe void RegisterAndListenToKeyboardHook()
 {
     Console.WriteLine("Registering keyboard hook...");
-    PInvoke.SetWindowsHookEx(WINDOWS_HOOK_ID.WH_KEYBOARD_LL, &KeyboardHookCallback, HINSTANCE.Null, 0);
+    s_keyboardHook = ErrorHelpers.ThrowLastErrorIfNull(PInvoke.SetWindowsHookEx(WINDOWS_HOOK_ID.WH_KEYBOARD_LL, &KeyboardHookCallback, HINSTANCE.Null, 0), nameof(PInvoke.SetWindowsHookEx));
 
     // Now, start the message loop to receive messages for the hook.
     RunMessageLoop();
@@ -176,4 +159,6 @@ static LRESULT KeyboardHookCallback(int nCode, WPARAM wParam, LPARAM lParam)
 partial class Program
 {
     private static readonly HashSet<uint> s_pressedKeys = new();
+
+    private static HHOOK s_keyboardHook = HHOOK.Null;
 }
