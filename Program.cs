@@ -7,6 +7,8 @@ using Windows.Win32.Foundation;
 using Windows.Win32.UI.Input.KeyboardAndMouse;
 using Windows.Win32.UI.WindowsAndMessaging;
 
+using static Crayon.Output;
+
 // // Process all combos into map.
 // foreach (var combo in s_hotkeyCombinations)
 // {
@@ -152,7 +154,7 @@ static LRESULT KeyboardHookCallback(int nCode, WPARAM wParam, LPARAM lParam)
             {
                 case PInvoke.WM_KEYDOWN:
                 case PInvoke.WM_SYSKEYDOWN:
-                    Console.WriteLine($"Key down: {keyboardStruct->vkCode}");
+                    Console.WriteLine($"Key down: {string.Join(", ", s_pressedKeys)} {Bold(keyboardStruct->vkCode.ToString())}");
                     s_pressedKeys.Add(keyboardStruct->vkCode);
 
                     // Check for hotkey combinations
@@ -206,6 +208,9 @@ partial class Program
 
         // Ctrl + Shift + I
         new List<VIRTUAL_KEY> { VIRTUAL_KEY.VK_CONTROL, VIRTUAL_KEY.VK_SHIFT, VIRTUAL_KEY.VK_I },
+
+        // I + J
+        new List<VIRTUAL_KEY> { VIRTUAL_KEY.VK_I, VIRTUAL_KEY.VK_J },
     };
 
     // // Indexes into s_hotkeyCombinations.
