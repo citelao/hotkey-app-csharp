@@ -154,7 +154,7 @@ static LRESULT KeyboardHookCallback(int nCode, WPARAM wParam, LPARAM lParam)
             {
                 case PInvoke.WM_KEYDOWN:
                 case PInvoke.WM_SYSKEYDOWN:
-                    Console.WriteLine($"Key down: {string.Join(", ", s_pressedKeys)} {Bold(keyboardStruct->vkCode.ToString())}");
+                    Console.WriteLine($"Key down: {string.Join(", ", s_pressedKeys.Select(key => key.ToString("X")))} {Bold(keyboardStruct->vkCode.ToString("X"))}");
                     s_pressedKeys.Add(keyboardStruct->vkCode);
 
                     // Check for hotkey combinations
@@ -170,8 +170,6 @@ static LRESULT KeyboardHookCallback(int nCode, WPARAM wParam, LPARAM lParam)
                     break;
                 case PInvoke.WM_KEYUP:
                 case PInvoke.WM_SYSKEYUP:
-                    Console.WriteLine($"Key up: {keyboardStruct->vkCode}");
-
                     foreach (var combo in s_hotkeyCombinations)
                     {
                         if (combo.All(key => s_pressedKeys.Contains((uint)key)) && combo.Contains((VIRTUAL_KEY)keyboardStruct->vkCode))
@@ -181,6 +179,7 @@ static LRESULT KeyboardHookCallback(int nCode, WPARAM wParam, LPARAM lParam)
                     }
 
                     s_pressedKeys.Remove(keyboardStruct->vkCode);
+                    Console.WriteLine($"Key up: {string.Join(", ", s_pressedKeys.Select(key => key.ToString("X")))} {Bold(keyboardStruct->vkCode.ToString("X"))}");
                     break;
                 
                 default:
