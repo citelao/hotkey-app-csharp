@@ -4,7 +4,23 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Windows.Win32;
 using Windows.Win32.Foundation;
+using Windows.Win32.UI.Input.KeyboardAndMouse;
 using Windows.Win32.UI.WindowsAndMessaging;
+
+// // Process all combos into map.
+// foreach (var combo in s_hotkeyCombinations)
+// {
+//     foreach (var key in combo)
+//     {
+//         if (!s_combosForKey.TryGetValue(key, out var comboIndexes))
+//         {
+//             comboIndexes = new List<int>();
+//             s_combosForKey[key] = comboIndexes;
+//         }
+
+//         comboIndexes.Add(s_hotkeyCombinations.IndexOf(combo));
+//     }
+// }
 
 HINSTANCE hinst = ErrorHelpers.ThrowLastErrorIfNull(PInvoke.GetModuleHandle((PCWSTR)null), nameof(PInvoke.GetModuleHandle));
 HICON hIcon = ErrorHelpers.ThrowLastErrorIfNull(PInvoke.LoadIcon(HINSTANCE.Null, PInvoke.IDI_APPLICATION), nameof(PInvoke.LoadIcon));
@@ -138,10 +154,30 @@ static LRESULT KeyboardHookCallback(int nCode, WPARAM wParam, LPARAM lParam)
                 case PInvoke.WM_SYSKEYDOWN:
                     Console.WriteLine($"Key down: {keyboardStruct->vkCode}");
                     s_pressedKeys.Add(keyboardStruct->vkCode);
+
+                    // Check for hotkey combinations
+                    // TODO: O(1)
+                    foreach (var combo in s_hotkeyCombinations)
+                    {
+                        if (combo.All(key => s_pressedKeys.Contains((uint)key)))
+                        {
+                            Console.WriteLine($"Hotkey combination pressed: {string.Join(" + ", combo)}");
+                        }
+                    }
+
                     break;
                 case PInvoke.WM_KEYUP:
                 case PInvoke.WM_SYSKEYUP:
                     Console.WriteLine($"Key up: {keyboardStruct->vkCode}");
+
+                    foreach (var combo in s_hotkeyCombinations)
+                    {
+                        if (combo.All(key => s_pressedKeys.Contains((uint)key)) && combo.Contains((VIRTUAL_KEY)keyboardStruct->vkCode))
+                        {
+                            Console.WriteLine($"Hotkey combination released: {string.Join(" + ", combo)}");
+                        }
+                    }
+
                     s_pressedKeys.Remove(keyboardStruct->vkCode);
                     break;
                 
@@ -161,4 +197,20 @@ partial class Program
     private static readonly HashSet<uint> s_pressedKeys = new();
 
     private static HHOOK s_keyboardHook = HHOOK.Null;
+
+    private static readonly List<List<VIRTUAL_KEY>> s_hotkeyCombinations = new List<List<VIRTUAL_KEY>>
+    {
+        // Win + Ctrl + Shift
+        new List<VIRTUAL_KEY> { VIRTUAL_KEY.VK_LWIN, VIRTUAL_KEY.VK_CONTROL, VIRTUAL_KEY.VK_SHIFT },
+        new List<VIRTUAL_KEY> { VIRTUAL_KEY.VK_RWIN, VIRTUAL_KEY.VK_CONTROL, VIRTUAL_KEY.VK_SHIFT },
+
+        // Ctrl + Shift + I
+        new List<VIRTUAL_KEY> { VIRTUAL_KEY.VK_CONTROL, VIRTUAL_KEY.VK_SHIFT, VIRTUAL_KEY.VK_I },
+    };
+
+    // // Indexes into s_hotkeyCombinations.
+    // private static Dictionary<VIRTUAL_KEY, List<int>> s_combosForKey = new();
+
+    // // Count which keys are down for each combo.
+    // private static List<int> s_keysDownForCombos = new();
 }

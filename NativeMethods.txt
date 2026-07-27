@@ -19,8 +19,12 @@ ShowWindow
 TranslateMessage
 UpdateWindow
 
+// VK_LWIN
+VIRTUAL_KEY
+
 // WH_KEYBOARD_LL
 WINDOWS_HOOK_ID
+
 WINDOW_STYLE
 WM_DESTROY
 WM_KEYDOWN
