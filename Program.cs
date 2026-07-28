@@ -46,7 +46,7 @@ finally
 // Start the keyhook message loop
 Console.WriteLine("Starting keyboard hook thread...");
 var keyhookThread = new Thread(RegisterAndListenToKeyboardHook);
-keyhookThread.IsBackground = true;
+keyhookThread.IsBackground = true; // Won't hold app open.
 keyhookThread.Start();
 
 try
