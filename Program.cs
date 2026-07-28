@@ -167,27 +167,79 @@ static LRESULT KeyboardHookCallback(int nCode, WPARAM wParam, LPARAM lParam)
                     {
                         // TODO: eat the keypresses for the hotkey combos so they don't propagate to other apps.
                         // TODO: we must eat the keyups, too, as they are lifted.
-                        if (IsHotkeyCombinationPressed(combo))
+
+                        // Translate keys to convert modifiers into their L/R
+                        // variants. Only detect combos for the current key.
+                        //
+                        // TODO TEST: combo pressed, then additional key pressed. What do we do?
+                        var translatedKeys = combo.SelectMany(key => TranslateVirtualKey(key)).ToList();
+                        var isCurrentKeyInCombo = translatedKeys.Contains((VIRTUAL_KEY)keyboardStruct->vkCode);
+                        if (IsHotkeyCombinationPressed(combo) && isCurrentKeyInCombo)
                         {
-                            Console.WriteLine($"Hotkey combination pressed: {string.Join(" + ", combo)}");
+                            bool isHotkeyComboAlreadyActive = s_activeHotkeyIndexes.Contains(s_hotkeyCombinations.IndexOf(combo));
+                            if (!isHotkeyComboAlreadyActive)
+                            {
+                                Console.WriteLine($"Hotkey combination pressed: {string.Join(" + ", combo)}");
+                                s_activeHotkeyIndexes.Add(s_hotkeyCombinations.IndexOf(combo));
+                            }
+                            else
+                            {
+                                Console.WriteLine(Dim($"Hotkey combination repeat: {string.Join(" + ", combo)}"));
+                            }
+
+                            // Eat this keypress, and remember that we've eaten
+                            // it so we can eat the keyup for it, too.
+                            //
+                            // Typically, hotkeys are modifiers + a single
+                            // character. When users activate them, they press
+                            // modifiers first, then the character. That lets us
+                            // be deliberate: always eat the character keypress,
+                            // and only trigger when the character is pressed.
+                            // That ensures modifiers (which can have other
+                            // effects) never get eaten.
+                            //
+                            // But since we support modifier-only hotkeys, we
+                            // must be able to eat only a modifier keypress. So
+                            // just track the most recent keypress; that
+                            // *should* be sufficient, but it might cause
+                            // problems for subsequent other keypresses (e.g.
+                            // Ctrl+Shift+Win is a hotkey, and Ctrl+Shift+Win+I
+                            // is, elsewhere; the Win key might be eaten and not
+                            // received by the other app).
+                            Console.WriteLine($"\tEating keydown for hotkey combo: {Bold(keyboardStruct->vkCode.ToString("X"))}");
+                            s_eatenKeyDowns.Add((VIRTUAL_KEY)keyboardStruct->vkCode);
+                            return (LRESULT)1;
                         }
                     }
 
                     break;
                 case PInvoke.WM_KEYUP:
                 case PInvoke.WM_SYSKEYUP:
+                    Console.WriteLine($"Key up: {string.Join(", ", s_pressedKeys.Select(key => key.ToString("X")))} {Bold(keyboardStruct->vkCode.ToString("X"))}");
+                    
                     foreach (var combo in s_hotkeyCombinations)
                     {
                         // Translate keys to convert modifiers into their L/R variants.
                         var translatedKeys = combo.SelectMany(key => TranslateVirtualKey(key)).ToList();
-                        if (IsHotkeyCombinationPressed(combo) && translatedKeys.Contains((VIRTUAL_KEY)keyboardStruct->vkCode))
+                        var isCurrentKeyInCombo = translatedKeys.Contains((VIRTUAL_KEY)keyboardStruct->vkCode);
+                        if (IsHotkeyCombinationPressed(combo) && isCurrentKeyInCombo)
                         {
+                            // There's no key repeat for keyups.
                             Console.WriteLine($"Hotkey combination released: {string.Join(" + ", combo)}");
+                            s_activeHotkeyIndexes.Remove(s_hotkeyCombinations.IndexOf(combo));
                         }
                     }
 
                     s_pressedKeys.Remove(keyboardStruct->vkCode);
-                    Console.WriteLine($"Key up: {string.Join(", ", s_pressedKeys.Select(key => key.ToString("X")))} {Bold(keyboardStruct->vkCode.ToString("X"))}");
+
+                    bool isEatenKeyDown = s_eatenKeyDowns.Contains((VIRTUAL_KEY)keyboardStruct->vkCode);
+                    if (isEatenKeyDown)
+                    {
+                        Console.WriteLine($"\tEating keyup for previously eaten keydown: {Bold(keyboardStruct->vkCode.ToString("X"))}");
+                        s_eatenKeyDowns.Remove((VIRTUAL_KEY)keyboardStruct->vkCode);
+                        return (LRESULT)1;
+                    }
+
                     break;
                 
                 default:
@@ -242,6 +294,12 @@ partial class Program
         // I + J
         new List<VIRTUAL_KEY> { VIRTUAL_KEY.VK_I, VIRTUAL_KEY.VK_J },
     };
+
+    // Only fire hotkeys once per keypress, not on key repeats.
+    private static readonly HashSet<int> s_activeHotkeyIndexes = new();
+
+    // Track keys for which we've eaten the keydown so we can eat the keyup, too. Otherwise, the keyup will propagate to other apps.
+    private static readonly HashSet<VIRTUAL_KEY> s_eatenKeyDowns = new();
 
     // // Indexes into s_hotkeyCombinations.
     // private static Dictionary<VIRTUAL_KEY, List<int>> s_combosForKey = new();
