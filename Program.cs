@@ -132,7 +132,11 @@ static LRESULT WndProc(HWND hwnd, uint uMsg, WPARAM wParam, LPARAM lParam)
 static unsafe void RegisterAndListenToKeyboardHook()
 {
     Console.WriteLine("Registering keyboard hook...");
-    s_keyboardHook = ErrorHelpers.ThrowLastErrorIfNull(PInvoke.SetWindowsHookEx(WINDOWS_HOOK_ID.WH_KEYBOARD_LL, &KeyboardHookCallback, HINSTANCE.Null, 0), nameof(PInvoke.SetWindowsHookEx));
+    s_keyboardHook = ErrorHelpers.ThrowLastErrorIfNull(PInvoke.SetWindowsHookEx(
+        WINDOWS_HOOK_ID.WH_KEYBOARD_LL, 
+        &KeyboardHookCallback, 
+        HINSTANCE.Null,
+        0), nameof(PInvoke.SetWindowsHookEx));
 
     // Now, start the message loop to receive messages for the hook.
     RunMessageLoop();
@@ -158,9 +162,11 @@ static LRESULT KeyboardHookCallback(int nCode, WPARAM wParam, LPARAM lParam)
                     s_pressedKeys.Add(keyboardStruct->vkCode);
 
                     // Check for hotkey combinations
-                    // TODO: O(1)
+                    // TODO: this can be done in O(1) by keeping a couple maps in memory.
                     foreach (var combo in s_hotkeyCombinations)
                     {
+                        // TODO: eat the keypresses for the hotkey combos so they don't propagate to other apps.
+                        // TODO: we must eat the keyups, too, as they are lifted.
                         if (IsHotkeyCombinationPressed(combo))
                         {
                             Console.WriteLine($"Hotkey combination pressed: {string.Join(" + ", combo)}");
