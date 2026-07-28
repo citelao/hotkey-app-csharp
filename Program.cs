@@ -161,7 +161,7 @@ static LRESULT KeyboardHookCallback(int nCode, WPARAM wParam, LPARAM lParam)
                     // TODO: O(1)
                     foreach (var combo in s_hotkeyCombinations)
                     {
-                        if (combo.All(key => s_pressedKeys.Contains((uint)key)))
+                        if (IsHotkeyCombinationPressed(combo))
                         {
                             Console.WriteLine($"Hotkey combination pressed: {string.Join(" + ", combo)}");
                         }
@@ -172,7 +172,9 @@ static LRESULT KeyboardHookCallback(int nCode, WPARAM wParam, LPARAM lParam)
                 case PInvoke.WM_SYSKEYUP:
                     foreach (var combo in s_hotkeyCombinations)
                     {
-                        if (combo.All(key => s_pressedKeys.Contains((uint)key)) && combo.Contains((VIRTUAL_KEY)keyboardStruct->vkCode))
+                        // Translate keys to convert modifiers into their L/R variants.
+                        var translatedKeys = combo.SelectMany(key => TranslateVirtualKey(key)).ToList();
+                        if (IsHotkeyCombinationPressed(combo) && translatedKeys.Contains((VIRTUAL_KEY)keyboardStruct->vkCode))
                         {
                             Console.WriteLine($"Hotkey combination released: {string.Join(" + ", combo)}");
                         }
@@ -190,6 +192,29 @@ static LRESULT KeyboardHookCallback(int nCode, WPARAM wParam, LPARAM lParam)
 
     // Return non-zero to handle the message.
     return PInvoke.CallNextHookEx(HHOOK.Null, nCode, wParam, lParam);
+}
+
+// Translate modifier keys into their left/right variants for checking pressed state.
+static VIRTUAL_KEY[] TranslateVirtualKey(VIRTUAL_KEY key)
+{
+    // If key is a combined modifier, split.
+    // VK_LWIN and VK_RWIN are treated separately. There is no unified VK_WIN key.
+    return key switch
+    {
+        VIRTUAL_KEY.VK_CONTROL => new[] { VIRTUAL_KEY.VK_LCONTROL, VIRTUAL_KEY.VK_RCONTROL },
+        VIRTUAL_KEY.VK_SHIFT => new[] { VIRTUAL_KEY.VK_LSHIFT, VIRTUAL_KEY.VK_RSHIFT },
+        VIRTUAL_KEY.VK_MENU => new[] { VIRTUAL_KEY.VK_LMENU, VIRTUAL_KEY.VK_RMENU },
+        _ => new[] { key }
+    };
+}
+
+static bool IsHotkeyCombinationPressed(List<VIRTUAL_KEY> combo)
+{
+    return combo.All((key) =>
+    {
+        var translatedKeys = TranslateVirtualKey(key);
+        return translatedKeys.Any(tk => s_pressedKeys.Contains((uint)tk));
+    });
 }
 
 // Add static fields.
